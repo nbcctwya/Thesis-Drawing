@@ -15,8 +15,7 @@ from zipfile import ZipFile, ZIP_DEFLATED
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
-# Keep each revision together, including when an earlier PDF is open in a reader.
-OUT = ROOT / "output" / "Attention-v2"
+OUT = ROOT / "output" / "Attention"
 TEMP = ROOT / "tmp" / "pdfs"
 NS = "{http://www.w3.org/2000/svg}"
 HREF = "{http://www.w3.org/1999/xlink}href"
