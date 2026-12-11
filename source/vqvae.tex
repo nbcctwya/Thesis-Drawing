@@ -1,0 +1,155 @@
+% XeLaTeX / TikZ. One latent position, read from left to right.
+% Uncomment both switches to reproduce the Chinese preview.
+% \def\ChineseLabels{1}
+% \def\WithEquations{1}
+% A. van den Oord, O. Vinyals and K. Kavukcuoglu (2017),
+% Neural Discrete Representation Learning, section 3.1, equation (2).
+% https://arxiv.org/abs/1711.00937
+\documentclass[tikz,border=0bp]{standalone}
+\usepackage{amsmath}
+\usepackage{fontspec}
+\usepackage{unicode-math}
+\setmainfont{TeX Gyre Termes}
+\setmathfont{STIXTwoMath-Regular.otf}
+\setsansfont{Arial}
+\usetikzlibrary{arrows.meta}
+\ifdefined\ChineseLabels
+  \usepackage{xeCJK}
+  \setCJKsansfont{Microsoft YaHei}
+  \setCJKmainfont{Microsoft YaHei}
+  \newcommand{\loc}[2]{#2}
+\else
+  \newcommand{\loc}[2]{#1}
+\fi
+\definecolor{graphite}{HTML}{121B25}
+\definecolor{letters}{HTML}{101923}
+\definecolor{activation}{HTML}{66BBF8}
+\definecolor{operator}{HTML}{B6DDFD}
+\definecolor{secondary}{HTML}{344E67}
+\definecolor{hairline}{HTML}{B8CADA}
+\newcommand{\sz}[1]{\fontsize{#1bp}{#1bp}\selectfont}
+\newcommand{\ze}{\mathbf{z}_e}
+\newcommand{\zq}{\mathbf{z}_q}
+\newcommand{\code}[1]{\mathbf{e}_{#1}}
+\newcommand{\best}{k^{*}}
+\newcommand{\book}{E=\{\code{1},\code{2},\ldots,\code{K}\}}
+\DeclareMathOperator*{\argmin}{arg\,min}
+% Center the full search domain below arg min in both language editions.
+\newcommand{\searchop}{%
+  \argmin\limits_{\makebox[0pt][c]{$\scriptstyle k\,\in\,\{1,\ldots,K\}$}}}
+\newcommand{\lookup}{\best=\smash{\rlap{$\searchop$}}%
+  \phantom{\argmin_{k}}\,\lVert\ze-\code{k}\rVert_{2}^{2}}
+\tikzset{
+  stroke/.style={draw=graphite,line width=1.1bp,line cap=round,line join=round},
+  frame/.style={stroke,line width=1.16bp,rounded corners=14.5bp},
+  block/.style={stroke,fill=activation,rounded corners=1.5bp},
+  flow/.style={stroke,-{Stealth[length=6.5bp,width=4.9bp,inset=1.05bp]}},
+  caption/.style={inner sep=0pt,font=\sffamily\sz{10.5}},
+  var/.style={inner sep=0pt,font=\sz{13.3}},
+  layer/.style={inner sep=0pt,font=\sffamily\sz{11.6}},
+}
+% Remove marker squares when converting the tagged pass to named SVG groups.
+\newcommand{\svgpart}[1]{%
+  \ifdefined\SvgPass
+    \typeout{VQVAE-GROUP:#1}%
+    \fill[red] (4,4) rectangle (6,6);
+  \fi}
+% Five entries of each vector are shown schematically. Use one definition
+% for the selected codeword and the quantized representation.
+\colorlet{codeblue}{activation!83!secondary}
+\newcommand{\chosen}{100,34,77,12,65}
+\newcommand{\vectorbar}[3][secondary]{%
+  \begin{scope}[shift={(#2,137)}]
+    \foreach \tone [count=\i from 0] in #3 {
+      \fill[codeblue!\tone!white] (-15,-50+20*\i) rectangle (15,-30+20*\i);}
+    \foreach \yy in {-30,-10,10,30}
+      \draw[draw=#1,line width=.65bp] (-15,\yy) -- (15,\yy);
+    \draw[draw=#1,line width=1.05bp,rounded corners=.8bp] (-15,-50) rectangle (15,50);
+  \end{scope}}
+\newcommand{\dotsat}[1]{%
+  \foreach \dx in {-9,0,9} {\fill[letters] (#1+\dx,137) circle[radius=1.85];}}
+\begin{document}
+\special{pdf:docinfo << /Title (Vector-quantized variational autoencoder - VQ-VAE)
+ /Subject (Encoding, nearest-neighbor lookup in a shared codebook, and decoding. Van den Oord et al., 2017, section 3.1.)
+ /Keywords (VQ-VAE, vector quantization, codebook, reconstruction) >>}
+\sffamily
+\begin{tikzpicture}[x=.5bp,y=-.5bp,text=letters]
+  \ifdefined\WithEquations
+    \def\bottom{334}\def\rise{10}
+  \else
+    \def\bottom{288}\def\rise{6}
+  \fi
+  \path[use as bounding box] (\loc{0}{-10},0) rectangle (\loc{1238}{1210},\bottom+12);
+  \begin{scope}[shift={(0,\rise)}]
+
+  \svgpart{input}
+  \node[caption] at (46,97) {\loc{Input}{输入}};
+  \node[var] at (46,137) {$\mathbf{x}$};
+  \draw[flow] (68,137) -- (115,137);
+
+  \svgpart{encoder}
+  \path[block] (118,43) -- (245,90) -- (245,184) -- (118,231) -- cycle;
+  \node[layer] at (181.5,137) {\loc{Encoder}{编码器}};
+  \draw[flow] (245,137) -- (307,137);
+
+  \svgpart{continuous-latent}
+  \node[caption,align=center] at (325,53) {\loc{Continuous\\latent vector}{连续潜在表示}};
+  \vectorbar[graphite]{325}{{74,46,63,24,49}}
+  \node[var] at (325,215) {$\ze$};
+  \draw[flow] (341,137) -- (410,137);
+
+  % The top edge stops on either side of the label to keep the background transparent.
+  \svgpart{quantizer}
+  \draw[frame] (\loc{487}{537},22-\rise) -- (413,22-\rise)
+    -- (413,\bottom-\rise) -- (787,\bottom-\rise) -- (787,22-\rise)
+    -- (\loc{713}{663},22-\rise);
+  \node[layer] at (600,22-\rise) {\loc{Vector quantization}{向量量化}};
+  \svgpart{codebook}
+  \node[caption] at (600,53) {\loc{\parbox[c]{48bp}{\centering Learnable\\codebook}}{可学习码本}\hspace{4bp}{\sz{12.1}$\book$}};
+
+  % The middle entry represents the selected index, not a fixed codeword.
+  \svgpart{codeword-first}
+  \vectorbar{459}{{17,5,33,13,25}}
+  \node[var] at (459,215) {$\code{1}$};
+  \svgpart{codeword-second}
+  \vectorbar{521}{{6,25,15,32,8}}
+  \node[var] at (521,215) {$\code{2}$};
+  \svgpart{selected-codeword}
+  \fill[operator!33,rounded corners=4bp] (574,78) rectangle (626,233);
+  \vectorbar[graphite]{600}{\chosen}
+  \node[var] at (600,215) {$\code{\best}$};
+  \svgpart{codeword-penultimate}
+  \vectorbar{679}{{28,14,5,23,9}}
+  \node[var] at (679,215) {$\code{K-1}$};
+  \svgpart{codeword-last}
+  \vectorbar{741}{{8,28,20,6,26}}
+  \node[var] at (741,215) {$\code{K}$};
+  \svgpart{other-codewords}
+  \dotsat{560.5}\dotsat{639.5}
+
+  \svgpart{nearest-neighbor}
+  \node[caption,text=secondary] at (600,258) {\loc{Nearest-neighbor lookup}{最近邻查找}};
+  \draw[hairline,line width=.6bp] (438,258) -- (\loc{469}{529},258)
+                     (\loc{731}{671},258) -- (762,258);
+  \ifdefined\WithEquations
+    \svgpart{nearest-neighbor-equation}
+    \node[var] at (600,285.5) {$\lookup$};
+  \fi
+
+  \svgpart{quantized-latent}
+  \draw[flow] (787,137) -- (857,137);
+  \node[caption,align=center] at (875,53) {\loc{Quantized\\latent vector}{量化表示}};
+  \vectorbar[graphite]{875}{\chosen}
+  \node[var] at (875,215) {$\zq=\code{\best}$};
+  \draw[flow] (891,137) -- (952,137);
+
+  \svgpart{decoder}
+  \path[block] (1082,43) -- (955,90) -- (955,184) -- (1082,231) -- cycle;
+  \node[layer] at (1018.5,137) {\loc{Decoder}{解码器}};
+  \svgpart{reconstruction}
+  \draw[flow] (1082,137) -- (\loc{1138}{1130},137);
+  \node[caption] at (\loc{1160}{1152},97) {\loc{\sz{9.45}Reconstruction}{重构结果}};
+  \node[var] at (\loc{1160}{1152},137) {$\hat{\mathbf{x}}$};
+  \end{scope}
+\end{tikzpicture}
+\end{document}
