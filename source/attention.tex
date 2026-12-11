@@ -1,0 +1,296 @@
+% XeLaTeX / TikZ. To select a variant, uncomment the relevant definitions.
+% \def\ChineseLabels{1}
+% \def\WithEquations{1}
+% \def\MultiHead{1}
+% Coordinates use the GRU drawing's half-point grid, with y increasing down.
+% Attention pooling: https://d2l.ai/chapter_attention/queries-keys-values.html
+% Scaled dot product and multi-head attention: Vaswani et al. (2017), 3.2.
+% https://arxiv.org/html/1706.03762v7#S3.SS2
+\documentclass[tikz,border=0bp]{standalone}
+\usepackage{amsmath}
+\usepackage{fontspec}
+\usepackage{unicode-math}
+\setmainfont{TeX Gyre Termes}
+\setmathfont{STIXTwoMath-Regular.otf}
+\usetikzlibrary{arrows.meta}
+\setsansfont{Arial}
+\ifdefined\ChineseLabels
+  \usepackage{xeCJK}
+  \ifdefined\MultiHead
+    \setCJKsansfont{SimSun}
+    \setCJKmainfont{SimSun}
+  \else
+    \setCJKsansfont{Microsoft YaHei}
+    \setCJKmainfont{Microsoft YaHei}
+  \fi
+  \newcommand{\loc}[2]{#2}
+\else
+  \newcommand{\loc}[2]{#1}
+\fi
+\definecolor{graphite}{HTML}{121B25}
+\definecolor{letters}{HTML}{101923}
+\definecolor{activation}{HTML}{66BBF8}
+\definecolor{operator}{HTML}{B6DDFD}
+\definecolor{secondary}{HTML}{344E67}
+\definecolor{hairline}{HTML}{B8CADA}
+\newcommand{\sz}[1]{\fontsize{#1bp}{#1bp}\selectfont}
+\newcommand{\sym}[1]{{\sz{12.6}\ensuremath{#1}}}
+\newcommand{\eqname}[2]{\text{\sffamily\sz{10.2}\color{secondary}\loc{#1}{#2}}}
+\tikzset{
+  stroke/.style={draw=graphite,line width=1.1bp,line cap=round,line join=round},
+  frame/.style={stroke,line width=1.16bp,rounded corners=14.5bp},
+  block/.style={stroke,fill=activation,rounded corners=0.9bp},
+  disc/.style={stroke,fill=operator},
+  wire/.style={stroke,sharp corners,line join=miter},
+  flow/.style={wire,-{Stealth[length=6.5bp,width=4.9bp,inset=1.05bp]}},
+  caption/.style={inner sep=0pt,font=\sffamily\sz{10.5}},
+  endlabel/.style={caption,font=\sffamily\loc{\sz{10.5}}{\sz{9.4}}},
+  var/.style={inner sep=0pt,font=\sz{12.6}},
+  dotline/.style={draw=secondary,line width=1.15bp,line cap=round,
+                 dash pattern=on 0.35bp off 4.35bp},
+}
+\newcommand{\junction}[2]{\fill[graphite] (#1,#2) circle[radius=3.65];}
+\newcommand{\gate}[4]{%
+  \path[block] (#1-#3/2,#2-23) rectangle (#1+#3/2,#2+23);
+  \node[inner sep=0pt] at (#1,#2) {#4};}
+\newcommand{\timesop}[2]{%
+  \path[disc] (#1,#2) circle[radius=21];
+  \draw[stroke,line width=1.25bp] (#1-6.6,#2-6.6) -- (#1+6.6,#2+6.6)
+                                    (#1-6.6,#2+6.6) -- (#1+6.6,#2-6.6);}
+\newcommand{\dotsat}[2]{%
+  \foreach \dx in {-10,0,10} {\fill[letters] (#1+\dx,#2) circle[radius=1.95];}}
+\newcommand{\port}[4]{%
+  \node[caption] at (#1,#2-16) {#3};
+  \node[var] at (#1,#2+16) {$#4$};}
+\newcommand{\matrixport}[3]{%
+  \node[caption,anchor=east,font=\sffamily\loc{\sz{9.1}}{\sz{10.5}}] at (57,#1) {#2};
+  \node[var] at (81,#1) {$\Xin{#3}$};}
+% The SVG export pass uses a removable separator to preserve named groups.
+% It is disabled in all final PDF files and when compiling by hand.
+\newcommand{\svgpart}[1]{%
+  \ifdefined\SvgPass
+    \typeout{ATTENTION-GROUP:#1}%
+    \fill[red] (4,4) rectangle (6,6);
+  \fi}
+\newcommand{\qv}{\mathbf{q}}
+\newcommand{\kv}[1]{\mathbf{k}_{#1}}
+\newcommand{\vv}[1]{\mathbf{v}_{#1}}
+\newcommand{\outv}{\mathbf{o}}
+\newcommand{\trans}{\mathrm{T}}
+\newcommand{\dotnumerator}[1]{\qv^{\trans}\kv{#1}}
+\newcommand{\scaleK}{\sqrt{d_k}}
+\newcommand{\Q}{\mathbf{Q}}
+\newcommand{\K}{\mathbf{K}}
+\newcommand{\V}{\mathbf{V}}
+\newcommand{\Xin}[1]{\mathbf{X}_{#1}}
+\newcommand{\W}[2]{\mathbf{W}_{#1}^{(#2)}}
+\newcommand{\Wout}{\mathbf{W}_{O}}
+\newcommand{\headmat}[1]{\mathrm{head}_{#1}}
+
+\newcommand{\pooling}{%
+  \svgpart{cell-frame}
+  \draw[frame] (126,66) rectangle (774,496);
+  \svgpart{attention-type}
+  \node[caption,anchor=west,text=secondary] at (150,92)
+    {\loc{Scaled dot-product attention}{缩放点积注意力}};
+
+  % A single query is shared by every key. A small gap denotes a crossing.
+  \svgpart{query-bus}
+  \draw[stroke] (97,465) -- (252,465) (264,465) -- (462,465);
+  \draw[flow] (474,465) -- (642,465) -- (642,424);
+  \foreach \xx in {222,432} {
+    \draw[flow] (\xx,465) -- (\xx,424);
+    \junction{\xx}{465}}
+  \port{51}{465}{\loc{Query}{查询}}{\qv}
+
+  \foreach \xx/\idx in {240/1,450/i,660/m}{
+    \svgpart{key-\idx}
+    \draw[flow] (\xx+18,520) -- (\xx+18,424);
+    \node[caption] at (\xx+18,544) {\loc{Key}{键}\hspace{4.3bp}\sym{\kv{\idx}}};
+    \svgpart{score-\idx}
+    \gate{\xx}{399}{126}{\sz{11.3}$\dotnumerator{\idx}\mkern2mu/\mkern2mu\scaleK$}
+    \draw[flow] (\xx,376) -- (\xx,321);
+    \node[var,anchor=west] at (\xx+13,348) {$s_{\idx}$};
+    \svgpart{weight-\idx}
+    \draw[flow] (\xx,273) -- (\xx,225);
+    \node[var,anchor=west] at (\xx+13,249) {$\alpha_{\idx}$};
+    \svgpart{value-\idx}
+    \node[var] at (\xx-74,201) {$\vv{\idx}$};
+    \draw[flow] (\xx-52,201) -- (\xx-24,201);
+    \timesop{\xx}{201}}
+
+  \svgpart{normalization}
+  \gate{450}{296}{546}{\sffamily\sz{11.65}softmax}
+  \svgpart{weighted-sum}
+  \draw[flow] (240,180) -- (240,120) -- (426,120);
+  \draw[flow] (660,180) -- (660,120) -- (474,120);
+  \draw[flow] (450,180) -- (450,144);
+  \path[disc] (450,120) circle[radius=21];
+  \node[inner sep=0pt,font=\sz{13.4}] at (450,120) {$\Sigma$};
+  \svgpart{output}
+  \draw[flow] (450,99) -- (450,40);
+  \node[caption] at (450,20) {\loc{Output}{输出}\hspace{4.3bp}\sym{\outv}};
+
+  \svgpart{omitted-pairs}
+  \foreach \xx in {345,555} {
+    \dotsat{\xx-35}{201}
+    \dotsat{\xx}{399}
+    \dotsat{\xx+18}{544}}
+  \svgpart{values-label}
+  \node[caption] at (55,201) {\loc{Values}{值}};
+  \draw[dotline] (101,201) -- (143,201);
+  \svgpart{scoring-function-label}
+  \node[caption] at (55,399) {\loc{Scoring}{评分函数}};
+  \draw[dotline] (109,399) -- (162,399);
+  \svgpart{weights-label}
+  \draw[dotline] (715,249) -- (788,249);
+  \node[endlabel] at (842,249) {\loc{Weights}{注意力权重}};
+  \svgpart{scores-label}
+  \draw[dotline] (715,348) -- (788,348);
+  \node[endlabel] at (842,348) {\loc{Scores}{注意力分数}};
+}
+
+\newcommand{\poolingequations}{%
+  \svgpart{equations}
+  \node[inner sep=0pt,font=\sz{12.5}] at (450,700) {%
+    \renewcommand{\arraystretch}{1.45}%
+    \(\begin{array}{@{}r@{\hspace{17bp}}r@{\;}c@{\;}l@{}}
+      \eqname{Scaled dot product}{缩放点积} &
+        s_i & = & \dfrac{\dotnumerator{i}}{\scaleK}, \qquad i=1,\ldots,m \\[4bp]
+      \eqname{Score vector}{分数向量} &
+        \mathbf{s} & = & (s_1,\ldots,s_m)^{\trans} \\[5bp]
+      \eqname{Attention weight}{注意力权重} &
+        \alpha_i & = & \operatorname{softmax}(\mathbf{s})_i
+             =\dfrac{\exp(s_i)}{\sum_{j=1}^{m}\exp(s_j)} \\[4bp]
+      \eqname{Weighted sum}{加权求和} &
+        \outv & = & \textstyle\sum_{i=1}^{m}\alpha_i\vv{i}
+    \end{array}\)};}
+
+\newcommand{\multihead}{%
+  \svgpart{cell-frame}
+  \draw[frame] (120,66) rectangle (780,550);
+  \svgpart{attention-type}
+  \node[caption,anchor=west,text=secondary] at (144,92)
+    {\loc{Multi-head attention}{多头注意力}};
+
+  % Each head projects the same three inputs X_Q, X_K and X_V.
+  % Downstream taps end in arrowheads. Gaps are NOT branch points.
+  \svgpart{queries}
+  \draw[stroke] (108,458) -- (224,458) (236,458) -- (284,458)
+                (296,458) -- (444,458) (456,458) -- (504,458);
+  \draw[flow] (516,458) -- (610,458) -- (610,428);
+  \foreach \xx in {170,390}{
+    \draw[flow] (\xx,458) -- (\xx,428);
+    \junction{\xx}{458}}
+  \matrixport{458}{\loc{Query}{查询}}{Q}
+  \svgpart{keys}
+  \draw[stroke] (108,488) -- (284,488) (296,488) -- (504,488);
+  \draw[flow] (516,488) -- (670,488) -- (670,428);
+  \foreach \xx in {230,450}{
+    \draw[flow] (\xx,488) -- (\xx,428);
+    \junction{\xx}{488}}
+  \matrixport{488}{\loc{Key}{键}}{K}
+  \svgpart{values}
+  \draw[flow] (108,518) -- (730,518) -- (730,428);
+  \foreach \xx in {290,510}{
+    \draw[flow] (\xx,518) -- (\xx,428);
+    \junction{\xx}{518}}
+  \matrixport{518}{\loc{Value}{值}}{V}
+
+  % i is a running head index and H is the number of heads.
+  \foreach \xx/\idx in {230/1,450/i,670/H}{
+    \foreach \shiftx/\letter in {-60/Q,0/K,60/V}{
+      \svgpart{head-\idx-projection-\letter}
+      \gate{\xx+\shiftx}{403}{52}{\sz{10.1}$\W{\letter}{\idx}$}
+      \draw[flow] (\xx+\shiftx,380) -- (\xx+\shiftx,338);}
+    \svgpart{head-\idx-attention}
+    \gate{\xx}{313}{172}{\sffamily\sz{11.2}\loc{Attention}{注意力}}
+    \draw[flow] (\xx,290) -- (\xx,238);
+    \node[var,anchor=west] at (\xx+13,264) {$\headmat{\idx}$};}
+  \svgpart{omitted-heads}
+  \foreach \xx in {340,560}{
+    \dotsat{\xx}{313}
+    \dotsat{\xx}{403}}
+  \svgpart{concatenation}
+  \path[block,fill=operator] (144,190) rectangle (756,236);
+  \node[inner sep=0pt,font=\sffamily\sz{11.2}] at (450,213) {\loc{Concat}{拼接}};
+  \draw[flow] (450,190) -- (450,144);
+  \node[var,anchor=west] at (463,167) {$\mathbf{C}$};
+  \svgpart{output-projection}
+  \gate{450}{119}{104}{\sz{12.6}$\Wout$}
+  \draw[flow] (450,96) -- (450,40);
+  \node[caption] at (450,20) {\loc{Output}{输出}\hspace{4.3bp}\sym{\mathbf{O}}};
+  \svgpart{output-projection-label}
+  \draw[dotline] (517,119) -- (790,119);
+  \ifdefined\ChineseLabels
+    \node[caption] at (844,119) {输出投影};
+  \else
+    \node[caption] at (844,106) {Output};
+    \node[caption] at (844,132) {projection};
+  \fi
+  \svgpart{head-output-label}
+  % Keep the existing dot spacing and end point, leaving room for head_H.
+  \draw[dotline] (758.2,264) -- (790,264);
+  \ifdefined\ChineseLabels
+    \node[caption] at (844,264) {各头输出};
+  \else
+    \node[caption] at (844,251) {Head};
+    \node[caption] at (844,277) {outputs};
+  \fi
+  \svgpart{input-projection-label}
+  \draw[dotline] (765,403) -- (794,403);
+  \ifdefined\ChineseLabels
+    \node[caption] at (844,403) {线性投影};
+  \else
+    \node[caption] at (844,390) {Linear};
+    \node[caption,font=\sffamily\sz{9.65}] at (844,416) {projections};
+  \fi
+  \svgpart{self-attention-note}
+  \node[caption,text=secondary,font=\sffamily\sz{10.2}] at (450,579)
+    {\loc{For self-attention,}{自注意力情况下，}\hspace{2.5bp}%
+     {\sz{11.7}$\Xin{Q}=\Xin{K}=\Xin{V}=\mathbf{X}$}};
+}
+
+\newcommand{\multiheadequations}{%
+  \svgpart{equations}
+  \node[inner sep=0pt,font=\sz{12.5}] at (450,736) {%
+    \renewcommand{\arraystretch}{1.62}%
+    \(\begin{array}{@{}r@{\hspace{15bp}}r@{\;}c@{\;}l@{}}
+      \eqname{Linear projections}{线性投影} &
+        \Q_i & = & \Xin{Q}\W{Q}{i},\quad\K_i = \Xin{K}\W{K}{i},\quad\V_i = \Xin{V}\W{V}{i} \\[5bp]
+      \eqname{Head \(i\)}{第 \(i\) 个头} &
+        \headmat{i} & = & \operatorname{softmax}\left(\dfrac{\Q_i\K_i^{\trans}}{\scaleK}\right)\V_i,
+                    \quad i=1,\ldots,H \\[5bp]
+      \eqname{Concatenation}{拼接} &
+        \mathbf{C} & = & \operatorname{Concat}(\headmat{1},\ldots,\headmat{H}) \\[3bp]
+      \eqname{Output projection}{输出投影} &
+        \mathbf{O} & = & \mathbf{C}\Wout
+    \end{array}\)};}
+
+\begin{document}
+\ifdefined\MultiHead
+  \special{pdf:docinfo << /Title (Multi-head attention)
+    /Subject (Inputs X_Q, X_K and X_V, projections for each head, concatenation and output projection W_O. Vaswani et al., 2017, section 3.2.)
+    /Keywords (Transformer, multi-head attention) >>}
+\else
+  \special{pdf:docinfo << /Title (Scaled dot-product attention)
+    /Subject (One query, scaled dot-product scores, softmax weights and a weighted sum of the values. Vaswani et al., 2017, section 3.2.1.)
+    /Keywords (query, keys, values, attention weights, attention pooling) >>}
+\fi
+\sffamily
+\begin{tikzpicture}[x=.5bp,y=-.5bp,text=letters]
+  % Reserve a narrow strip for the self-attention note below the existing frame.
+  \ifdefined\MultiHead \def\extra{36}\else \def\extra{0}\fi
+  \ifdefined\WithEquations
+    \path[use as bounding box] (0,0) rectangle (900,824+\extra);
+  \else
+    \path[use as bounding box] (0,0) rectangle (900,566+\extra);
+  \fi
+  \ifdefined\MultiHead \multihead \else \pooling \fi
+  \ifdefined\WithEquations
+    \svgpart{equation-rule}
+    \draw[hairline,line width=.55bp] (21,576+\extra) -- (879,576+\extra);
+    \ifdefined\MultiHead \multiheadequations \else \poolingequations \fi
+  \fi
+\end{tikzpicture}
+\end{document}

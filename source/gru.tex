@@ -1,0 +1,154 @@
+% Compile with XeLaTeX. Uncomment either setting to change the figure.
+% \def\ChineseLabels{1}
+% \def\WithEquations{1}
+% Coordinates are in half-points, measured downwards.
+% Equations and notation: Dive into Deep Learning, v1.0.3, section 10.2.
+% https://en-v2.d2l.ai/chapter_recurrent-modern/gru.html
+\documentclass[tikz,border=0bp]{standalone}
+\usepackage{amsmath}
+\usepackage{fontspec}
+\usepackage{unicode-math}
+\setmainfont{TeX Gyre Termes}
+\setmathfont{STIXTwoMath-Regular.otf}
+\usetikzlibrary{arrows.meta}
+\setsansfont{Arial}
+\ifdefined\ChineseLabels
+  \usepackage{xeCJK}
+  \setCJKsansfont{Microsoft YaHei}
+  \setCJKmainfont{Microsoft YaHei}
+  \newcommand{\loc}[2]{#2}
+\else
+  \newcommand{\loc}[2]{#1}
+\fi
+\definecolor{graphite}{HTML}{121B25}
+\definecolor{letters}{HTML}{101923}
+\definecolor{activation}{HTML}{66BBF8}
+\definecolor{operator}{HTML}{B6DDFD}
+\definecolor{secondary}{HTML}{344E67}
+\definecolor{hairline}{HTML}{B8CADA}
+\newcommand{\sz}[1]{\fontsize{#1bp}{#1bp}\selectfont}
+\newcommand{\sym}[1]{{\sz{12.6}\ensuremath{#1}}}
+\newcommand{\eqname}[2]{\text{\sffamily\sz{10.2}\color{secondary}\loc{#1}{#2}}}
+\newcommand{\hprev}{\mathbf{H}_{t-1}}
+\newcommand{\hcand}{\widetilde{\mathbf{H}}_{t}}
+\newcommand{\gate}[3]{%
+  \path[block] (#1-40.5,252) rectangle (#1+40.5,298);
+  \node[inner sep=0pt] at (#1,#2) {#3};}
+\newcommand{\op}[2]{\path[disc] (#1,#2) circle[radius=21];}
+\newcommand{\product}[2]{%
+  \op{#1}{#2}
+  \draw[stroke,line width=1.17bp] (#1,#2) circle[radius=8.25];
+  \fill[graphite] (#1,#2) circle[radius=3.15];}
+\newcommand{\junction}[2]{\fill[graphite] (#1,#2) circle[radius=3.65];}
+\tikzset{
+  stroke/.style={draw=graphite,line width=1.1bp,line cap=round,line join=round},
+  frame/.style={stroke,line width=1.16bp,rounded corners=14.5bp},
+  block/.style={stroke,fill=activation,rounded corners=0.9bp},
+  disc/.style={stroke,fill=operator},
+  wire/.style={stroke,rounded corners=7.5bp},
+  flow/.style={wire,-{Stealth[length=6.5bp,width=4.9bp,inset=1.05bp]}},
+  caption/.style={inner sep=0pt,font=\sffamily\sz{10.5}},
+  endlabel/.style={caption,font=\sffamily\loc{\sz{10.5}}{\sz{9.4}}},
+  var/.style={inner sep=0pt,font=\sz{12.6}},
+  dotline/.style={draw=secondary,line width=1.15bp,line cap=round,
+                 dash pattern=on 0.35bp off 4.35bp},
+}
+\begin{document}
+\special{pdf:docinfo << /Title (Gated recurrent unit - GRU)
+ /Subject (Reset gate, update gate, candidate hidden state and hidden state. Matrix notation from Dive into Deep Learning, section 10.2.)
+ /Keywords (GRU, recurrent neural network, D2L) >>}
+\sffamily
+\begin{tikzpicture}[x=.5bp,y=-.5bp,text=letters]
+  \ifdefined\WithEquations
+    \path[use as bounding box] (0,0) rectangle (900,704);
+  \else
+    \path[use as bounding box] (0,0) rectangle (900,488);
+  \fi
+
+  % Cell outline. The two horizontal lines and bottom stem cross the frame.
+  \draw[frame] (186,16) rectangle (714,418);
+
+  % Hidden state, retained contribution, and output.
+  \draw[flow] (161,70) -- (452,70);
+  \draw[flow] (497,70) -- (598,70);
+  \draw[flow] (643,70) -- (739,70);
+  \draw[flow] (275,70) -- (275,181);
+
+  % Each gate receives two distinct incoming arrows. The horizontal wires
+  % have small breaks at non-junction crossings, never at branch points.
+  \draw[wire] (227,70) -- (227,330) -- (269,330);
+  \draw[stroke] (281,330) -- (344,330);
+  \draw[flow] (356,330) -- (461,330) -- (461,300);
+  \draw[flow] (320,330) -- (320,300);
+  \draw[wire] (227,445) -- (227,359) -- (269,359);
+  \draw[flow] (281,359) -- (607,359) -- (607,300);
+  \draw[flow] (350,359) -- (350,300);
+  \draw[flow] (491,359) -- (491,300);
+
+  % Reset before the candidate's hidden-to-hidden linear projection.
+  \draw[flow] (335,252) -- (335,205) -- (299,205);
+  \draw[flow] (275,226) -- (275,388) -- (637,388) -- (637,300);
+
+  % Z_t is used directly on H_{t-1} and complemented on the candidate.
+  \draw[flow] (476,252) -- (476,94);
+  \draw[flow] (476,157) -- (525,157);
+  \draw[flow] (570,157) -- (598,157);
+  \draw[flow] (622,252) -- (622,181);
+  \draw[flow] (622,136) -- (622,94);
+  \draw[dotline] (634,218) -- (743,218);
+
+  \foreach \xx/\yy in {227/70,275/70,320/330,350/359,491/359,476/157}
+    {\junction{\xx}{\yy}}
+
+  % Primitive operations. The inner dot and ring denote a Hadamard product.
+  \product{275}{205}
+  \product{476}{70}
+  \product{622}{157}
+  \op{549}{157}
+  \node[inner sep=0pt,font=\sffamily\sz{10.7}] at (548.5,157) {1−};
+  \op{622}{70}
+  \draw[stroke,line width=1.25bp] (614,70) -- (630,70) (622,62) -- (622,78);
+  \gate{335}{274.2}{\sz{15.4}$\sigma$}
+  \gate{476}{274.2}{\sz{15.4}$\sigma$}
+  \gate{622}{275}{\sffamily\sz{11.65}tanh}
+
+  % Labels sit outside of the connections they describe.
+  \node[endlabel] at (81,54) {\loc{Hidden state}{上一时刻隐状态}};
+  \node[var] at (81,86) {$\hprev$};
+  \node[endlabel] at (819,54) {\loc{Hidden state}{当前时刻隐状态}};
+  \node[var] at (819,86) {$\mathbf{H}_t$};
+  \node[caption] at (405.5,204) {\loc{Reset gate}{重置门}};
+  \node[caption] at (549,204) {\loc{Update gate}{更新门}};
+  \node[var] at (405.5,235) {$\mathbf{R}_t$};
+  \node[var] at (549,235) {$\mathbf{Z}_t$};
+  \ifdefined\ChineseLabels
+    \node[caption] at (819,199) {候选隐状态};
+    \node[var] at (819,235) {$\hcand$};
+  \else
+    \node[caption] at (819,188) {Candidate};
+    \node[caption] at (819,214) {hidden state};
+    \node[var] at (819,249) {$\hcand$};
+  \fi
+  \node[caption] at (227,466) {\loc{Input}{输入}\hspace{4.3bp}\sym{\mathbf{X}_t}};
+
+  \ifdefined\WithEquations
+    \draw[hairline,line width=.55bp] (21,498) -- (879,498);
+    \node[inner sep=0pt,font=\sz{12.5}] at (450,600) {%
+      \renewcommand{\arraystretch}{1.45}%
+      \(\begin{array}{@{}r@{\hspace{17bp}}r@{\;}c@{\;}l@{}}
+        \eqname{Reset gate}{重置门} &
+        \mathbf{R}_t & = & \sigma\bigl(\mathbf{X}_t\mathbf{W}_{\mathrm{xr}}+
+          \hprev\mathbf{W}_{\mathrm{hr}}+\mathbf{b}_{\mathrm{r}}\bigr)\\[2bp]
+        \eqname{Update gate}{更新门} &
+        \mathbf{Z}_t & = & \sigma\bigl(\mathbf{X}_t\mathbf{W}_{\mathrm{xz}}+
+          \hprev\mathbf{W}_{\mathrm{hz}}+\mathbf{b}_{\mathrm{z}}\bigr)\\[2bp]
+        \eqname{Candidate hidden state}{候选隐状态} &
+        \hcand & = & \tanh\bigl(\mathbf{X}_t\mathbf{W}_{\mathrm{xh}}+
+          (\mathbf{R}_t\odot\hprev)\mathbf{W}_{\mathrm{hh}}+\mathbf{b}_{\mathrm{h}}\bigr)\\[2bp]
+        \eqname{Hidden state}{当前隐状态} &
+        \mathbf{H}_t & = & \mathbf{Z}_t\odot\hprev+
+          (1-\mathbf{Z}_t)\odot\hcand
+      \end{array}\)};
+  \fi
+\end{tikzpicture}
+\end{document}
